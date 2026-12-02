@@ -1,3 +1,7 @@
+link chat deepseek:
+https://chat.deepseek.com/share/2r9jvez663wj3yl5kp
+
+Hasil chat ai vs code:
 Read 
 Completed with input: {
   "path": "D:\\materi kuliah\\bahasa indo\\article-api\\internal\\handlers\\author_handler.go"
