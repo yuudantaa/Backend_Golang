@@ -1,0 +1,269 @@
+PostgreSQL version
+                                 version                                 
+-------------------------------------------------------------------------
+ PostgreSQL 18.4 on x86_64-windows, compiled by msvc-19.44.35227, 64-bit
+(1 row)
+
+Database row counts (the benchmark-prefixed rows are the seeded dataset)
+ total_articles | total_authors | seeded_articles | seeded_large_author_articles | seeded_long_tail_author_articles | seeded_keyword_matches 
+----------------+---------------+-----------------+------------------------------+----------------------------------+------------------------
+        1000000 |           701 |         1000000 |                       300000 |                             1000 |                 100000
+(1 row)
+
+Unfiltered list: total-count query
+                                                                           QUERY PLAN                                                                            
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Finalize Aggregate  (cost=132331.68..132331.69 rows=1 width=8) (actual time=314.800..320.550 rows=1.00 loops=1)
+   Output: count(*)
+   Buffers: shared hit=15979 read=109042
+   ->  Gather  (cost=132331.47..132331.68 rows=2 width=8) (actual time=314.507..320.543 rows=3.00 loops=1)
+         Output: (PARTIAL count(*))
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=15979 read=109042
+         ->  Partial Aggregate  (cost=131331.47..131331.48 rows=1 width=8) (actual time=270.497..270.498 rows=1.00 loops=3)
+               Output: PARTIAL count(*)
+               Buffers: shared hit=15979 read=109042
+               Worker 0:  actual time=248.619..248.621 rows=1.00 loops=1
+                 Buffers: shared hit=5397 read=31242
+               Worker 1:  actual time=248.642..248.643 rows=1.00 loops=1
+                 Buffers: shared hit=4987 read=30960
+               ->  Hash Join  (cost=22.77..130289.80 rows=416667 width=0) (actual time=1.625..251.590 rows=333333.33 loops=3)
+                     Inner Unique: true
+                     Hash Cond: (a.author_id = au.id)
+                     Buffers: shared hit=15979 read=109042
+                     Worker 0:  actual time=1.464..232.419 rows=293056.00 loops=1
+                       Buffers: shared hit=5397 read=31242
+                     Worker 1:  actual time=2.085..232.343 rows=287520.00 loops=1
+                       Buffers: shared hit=4987 read=30960
+                     ->  Parallel Seq Scan on public.articles a  (cost=0.00..129166.67 rows=416667 width=25) (actual time=0.569..160.334 rows=333333.33 loops=3)
+                           Output: a.id, a.author_id, a.title, a.body, a.created_at, a.search_vector
+                           Buffers: shared hit=15963 read=109037
+                           Worker 0:  actual time=0.590..152.763 rows=293056.00 loops=1
+                             Buffers: shared hit=5390 read=31242
+                           Worker 1:  actual time=1.106..153.042 rows=287520.00 loops=1
+                             Buffers: shared hit=4980 read=30960
+                     ->  Hash  (cost=14.01..14.01 rows=701 width=26) (actual time=1.038..1.038 rows=701.00 loops=3)
+                           Output: au.id
+                           Buckets: 1024  Batches: 1  Memory Usage: 49kB
+                           Buffers: shared hit=16 read=5
+                           Worker 0:  actual time=0.853..0.853 rows=701.00 loops=1
+                             Buffers: shared hit=7
+                           Worker 1:  actual time=0.957..0.957 rows=701.00 loops=1
+                             Buffers: shared hit=7
+                           ->  Seq Scan on public.authors au  (cost=0.00..14.01 rows=701 width=26) (actual time=0.447..0.900 rows=701.00 loops=3)
+                                 Output: au.id
+                                 Buffers: shared hit=16 read=5
+                                 Worker 0:  actual time=0.625..0.713 rows=701.00 loops=1
+                                   Buffers: shared hit=7
+                                 Worker 1:  actual time=0.701..0.798 rows=701.00 loops=1
+                                   Buffers: shared hit=7
+ Planning:
+   Buffers: shared hit=90 read=45 dirtied=2
+ Planning Time: 3.800 ms
+ Execution Time: 320.582 ms
+(49 rows)
+
+Unfiltered list: first page query
+                                                                                 QUERY PLAN                                                                                  
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.71..6.29 rows=10 width=368) (actual time=0.156..0.440 rows=10.00 loops=1)
+   Output: a.id, a.title, a.body, a.author_id, a.created_at
+   Buffers: shared hit=27 read=13
+   ->  Nested Loop  (cost=0.71..557832.20 rows=1000000 width=368) (actual time=0.155..0.437 rows=10.00 loops=1)
+         Output: a.id, a.title, a.body, a.author_id, a.created_at
+         Inner Unique: true
+         Buffers: shared hit=27 read=13
+         ->  Index Scan using idx_articles_created_at_desc on public.articles a  (cost=0.42..532648.20 rows=1000000 width=368) (actual time=0.104..0.277 rows=10.00 loops=1)
+               Output: a.id, a.author_id, a.title, a.body, a.created_at, a.search_vector
+               Index Searches: 1
+               Buffers: shared hit=2 read=11
+         ->  Memoize  (cost=0.29..0.30 rows=1 width=26) (actual time=0.015..0.015 rows=1.00 loops=10)
+               Output: au.id
+               Cache Key: a.author_id
+               Cache Mode: logical
+               Hits: 1  Misses: 9  Evictions: 0  Overflows: 0  Memory Usage: 2kB
+               Buffers: shared hit=25 read=2
+               ->  Index Only Scan using authors_pkey on public.authors au  (cost=0.28..0.29 rows=1 width=26) (actual time=0.012..0.012 rows=1.00 loops=9)
+                     Output: au.id
+                     Index Cond: (au.id = a.author_id)
+                     Heap Fetches: 9
+                     Index Searches: 9
+                     Buffers: shared hit=25 read=2
+ Planning:
+   Buffers: shared hit=22 read=3 dirtied=1
+ Planning Time: 0.461 ms
+ Execution Time: 0.472 ms
+(27 rows)
+
+Large-author filter: total-count query
+                                                                                 QUERY PLAN                                                                                 
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=3388.85..3388.86 rows=1 width=8) (actual time=432.401..432.402 rows=1.00 loops=1)
+   Output: count(*)
+   Buffers: shared hit=9 read=37738
+   ->  Nested Loop  (cost=0.42..3385.28 rows=1427 width=0) (actual time=0.025..416.981 rows=300000.00 loops=1)
+         Buffers: shared hit=9 read=37738
+         ->  Seq Scan on public.authors au  (cost=0.00..15.76 rows=1 width=26) (actual time=0.014..0.775 rows=1.00 loops=1)
+               Output: au.id, au.name
+               Filter: (au.name ~~* 'Benchmark Large Author'::text)
+               Rows Removed by Filter: 700
+               Buffers: shared hit=4 read=3
+         ->  Index Only Scan using idx_articles_author_id on public.articles a  (cost=0.42..3355.25 rows=1427 width=25) (actual time=0.009..393.397 rows=300000.00 loops=1)
+               Output: a.author_id
+               Index Cond: (a.author_id = au.id)
+               Heap Fetches: 300000
+               Index Searches: 1
+               Buffers: shared hit=5 read=37735
+ Planning:
+   Buffers: shared hit=16
+ Planning Time: 0.331 ms
+ Execution Time: 432.451 ms
+(20 rows)
+
+Large-author filter: first page query
+                                                                                  QUERY PLAN                                                                                  
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=3416.11..3416.14 rows=10 width=368) (actual time=446.572..446.575 rows=10.00 loops=1)
+   Output: a.id, a.title, a.body, a.author_id, a.created_at
+   Buffers: shared hit=9 read=37741 written=1
+   ->  Sort  (cost=3416.11..3419.68 rows=1427 width=368) (actual time=446.571..446.573 rows=10.00 loops=1)
+         Output: a.id, a.title, a.body, a.author_id, a.created_at
+         Sort Key: a.created_at DESC
+         Sort Method: top-N heapsort  Memory: 34kB
+         Buffers: shared hit=9 read=37741 written=1
+         ->  Nested Loop  (cost=0.42..3385.28 rows=1427 width=368) (actual time=0.020..389.514 rows=300000.00 loops=1)
+               Output: a.id, a.title, a.body, a.author_id, a.created_at
+               Buffers: shared hit=6 read=37741 written=1
+               ->  Seq Scan on public.authors au  (cost=0.00..15.76 rows=1 width=26) (actual time=0.012..0.443 rows=1.00 loops=1)
+                     Output: au.id, au.name
+                     Filter: (au.name ~~* 'Benchmark Large Author'::text)
+                     Rows Removed by Filter: 700
+                     Buffers: shared hit=2 read=5
+               ->  Index Scan using idx_articles_author_id on public.articles a  (cost=0.42..3355.25 rows=1427 width=368) (actual time=0.007..350.514 rows=300000.00 loops=1)
+                     Output: a.id, a.author_id, a.title, a.body, a.created_at, a.search_vector
+                     Index Cond: (a.author_id = au.id)
+                     Index Searches: 1
+                     Buffers: shared hit=4 read=37736 written=1
+ Planning:
+   Buffers: shared hit=7 read=7
+ Planning Time: 0.416 ms
+ Execution Time: 446.596 ms
+(25 rows)
+
+Long-tail-author filter: total-count query
+                                                                               QUERY PLAN                                                                               
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=3388.85..3388.86 rows=1 width=8) (actual time=10.271..10.271 rows=1.00 loops=1)
+   Output: count(*)
+   Buffers: shared hit=11 read=999
+   ->  Nested Loop  (cost=0.42..3385.28 rows=1427 width=0) (actual time=0.419..10.180 rows=1000.00 loops=1)
+         Buffers: shared hit=11 read=999
+         ->  Seq Scan on public.authors au  (cost=0.00..15.76 rows=1 width=26) (actual time=0.394..0.395 rows=1.00 loops=1)
+               Output: au.id, au.name
+               Filter: (au.name ~~* 'Benchmark Tail 0700'::text)
+               Rows Removed by Filter: 700
+               Buffers: shared hit=7
+         ->  Index Only Scan using idx_articles_author_id on public.articles a  (cost=0.42..3355.25 rows=1427 width=25) (actual time=0.024..9.669 rows=1000.00 loops=1)
+               Output: a.author_id
+               Index Cond: (a.author_id = au.id)
+               Heap Fetches: 1000
+               Index Searches: 1
+               Buffers: shared hit=4 read=999
+ Planning:
+   Buffers: shared hit=5 read=9
+ Planning Time: 0.340 ms
+ Execution Time: 10.292 ms
+(20 rows)
+
+Long-tail-author filter: first page query
+                                                                                QUERY PLAN                                                                                
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=3416.11..3416.14 rows=10 width=368) (actual time=1.453..1.455 rows=10.00 loops=1)
+   Output: a.id, a.title, a.body, a.author_id, a.created_at
+   Buffers: shared hit=1010
+   ->  Sort  (cost=3416.11..3419.68 rows=1427 width=368) (actual time=1.451..1.453 rows=10.00 loops=1)
+         Output: a.id, a.title, a.body, a.author_id, a.created_at
+         Sort Key: a.created_at DESC
+         Sort Method: top-N heapsort  Memory: 33kB
+         Buffers: shared hit=1010
+         ->  Nested Loop  (cost=0.42..3385.28 rows=1427 width=368) (actual time=0.392..1.249 rows=1000.00 loops=1)
+               Output: a.id, a.title, a.body, a.author_id, a.created_at
+               Buffers: shared hit=1010
+               ->  Seq Scan on public.authors au  (cost=0.00..15.76 rows=1 width=26) (actual time=0.380..0.381 rows=1.00 loops=1)
+                     Output: au.id, au.name
+                     Filter: (au.name ~~* 'Benchmark Tail 0700'::text)
+                     Rows Removed by Filter: 700
+                     Buffers: shared hit=7
+               ->  Index Scan using idx_articles_author_id on public.articles a  (cost=0.42..3355.25 rows=1427 width=368) (actual time=0.010..0.643 rows=1000.00 loops=1)
+                     Output: a.id, a.author_id, a.title, a.body, a.created_at, a.search_vector
+                     Index Cond: (a.author_id = au.id)
+                     Index Searches: 1
+                     Buffers: shared hit=1003
+ Planning:
+   Buffers: shared hit=14
+ Planning Time: 0.271 ms
+ Execution Time: 1.478 ms
+(25 rows)
+
+Keyword query: total-count query
+                                                                          QUERY PLAN                                                                           
+---------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=31345.20..31345.21 rows=1 width=8) (actual time=601.674..601.678 rows=1.00 loops=1)
+   Output: count(*)
+   Buffers: shared hit=42 read=100136 written=1
+   ->  Hash Join  (cost=398.87..31319.90 rows=10120 width=0) (actual time=31.084..588.440 rows=100000.00 loops=1)
+         Inner Unique: true
+         Hash Cond: (a.author_id = au.id)
+         Buffers: shared hit=42 read=100136 written=1
+         ->  Bitmap Heap Scan on public.articles a  (cost=376.10..31270.41 rows=10120 width=25) (actual time=30.700..531.179 rows=100000.00 loops=1)
+               Output: a.id, a.author_id, a.title, a.body, a.created_at, a.search_vector
+               Recheck Cond: (a.search_vector @@ '''energi'' & ''terbarukan'''::tsquery)
+               Rows Removed by Index Recheck: 462140
+               Heap Blocks: exact=33980 lossy=66020
+               Buffers: shared hit=35 read=100136 written=1
+               ->  Bitmap Index Scan on idx_articles_search_vector  (cost=0.00..373.57 rows=10120 width=0) (actual time=25.183..25.183 rows=100000.00 loops=1)
+                     Index Cond: (a.search_vector @@ '''energi'' & ''terbarukan'''::tsquery)
+                     Index Searches: 1
+                     Buffers: shared hit=35 read=136
+         ->  Hash  (cost=14.01..14.01 rows=701 width=26) (actual time=0.373..0.374 rows=701.00 loops=1)
+               Output: au.id
+               Buckets: 1024  Batches: 1  Memory Usage: 49kB
+               Buffers: shared hit=7
+               ->  Seq Scan on public.authors au  (cost=0.00..14.01 rows=701 width=26) (actual time=0.015..0.084 rows=701.00 loops=1)
+                     Output: au.id
+                     Buffers: shared hit=7
+ Planning:
+   Buffers: shared hit=14 read=1
+ Planning Time: 0.449 ms
+ Execution Time: 602.689 ms
+(28 rows)
+
+Keyword query: first page query
+                                                                                 QUERY PLAN                                                                                  
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.70..532.48 rows=10 width=368) (actual time=76.532..77.175 rows=10.00 loops=1)
+   Output: a.id, a.title, a.body, a.author_id, a.created_at
+   Buffers: shared hit=445 read=3276
+   ->  Nested Loop  (cost=0.70..538163.98 rows=10120 width=368) (actual time=76.531..77.171 rows=10.00 loops=1)
+         Output: a.id, a.title, a.body, a.author_id, a.created_at
+         Inner Unique: true
+         Buffers: shared hit=445 read=3276
+         ->  Index Scan using idx_articles_created_at_desc on public.articles a  (cost=0.42..535148.20 rows=10120 width=368) (actual time=76.444..76.883 rows=10.00 loops=1)
+               Output: a.id, a.author_id, a.title, a.body, a.created_at, a.search_vector
+               Filter: (a.search_vector @@ '''energi'' & ''terbarukan'''::tsquery)
+               Rows Removed by Filter: 3662
+               Index Searches: 1
+               Buffers: shared hit=422 read=3269
+         ->  Index Only Scan using authors_pkey on public.authors au  (cost=0.28..0.30 rows=1 width=26) (actual time=0.026..0.026 rows=1.00 loops=10)
+               Output: au.id
+               Index Cond: (au.id = a.author_id)
+               Heap Fetches: 10
+               Index Searches: 10
+               Buffers: shared hit=23 read=7
+ Planning:
+   Buffers: shared hit=3 read=12
+ Planning Time: 0.884 ms
+ Execution Time: 77.218 ms
+(23 rows)
+
